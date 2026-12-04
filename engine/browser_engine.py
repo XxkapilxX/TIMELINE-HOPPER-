@@ -1,12 +1,8 @@
-"""Unified BrowserEngine facade integrating TabManager, ActionLogger, and ConsistencyChecker."""
-
 from engine.logger import ActionLogger
 from engine.tab_manager import Tab, TabManager
 from engine.validator import ConsistencyChecker
 
-
 class BrowserEngine:
-    """Coordinates browser navigation, tab cycling, action logging, and consistency checking."""
 
     def __init__(self) -> None:
         self.tab_manager = TabManager()
@@ -24,7 +20,6 @@ class BrowserEngine:
         action_number: int,
         detail: str,
     ) -> None:
-        """Append a chronological browsing history event (including deleted future)."""
         self._history_entries.append({
             "entry_number": len(self._history_entries) + 1,
             "action_number": action_number,
@@ -42,7 +37,6 @@ class BrowserEngine:
         url: str | None = None,
         tab_id: int | None = None,
     ) -> dict:
-        """Record action in the log and run consistency validation."""
         log_entry = self.logger.record(
             action_type=action_type,
             success=success,
@@ -63,14 +57,12 @@ class BrowserEngine:
         }
 
     def _attach_full_payload(self, result: dict) -> dict:
-        """Attach logs, full history, and a serializable snapshot for stateless clients."""
         result["logs"] = self.get_logs()
         result["history"] = self.get_history()
         result["snapshot"] = self.export_snapshot()
         return result
 
     def visit(self, url: object) -> dict:
-        """Visit a URL in the active tab, log the action, and validate state."""
         active_tab_id = self.tab_manager.active_tab_id
         active_tab = self.tab_manager.get_active_tab()
         prior_deleted_count = len(active_tab.history.deleted_future_branches)
@@ -122,7 +114,6 @@ class BrowserEngine:
         return self._attach_full_payload(result)
 
     def back(self) -> dict:
-        """Navigate back in the active tab, log the action, and validate state."""
         active_tab_id = self.tab_manager.active_tab_id
         success, message, page_url = self.tab_manager.back()
         detail = f"[Tab {active_tab_id}] {message}"
@@ -144,7 +135,6 @@ class BrowserEngine:
         return self._attach_full_payload(result)
 
     def forward(self) -> dict:
-        """Navigate forward in the active tab, log the action, and validate state."""
         active_tab_id = self.tab_manager.active_tab_id
         success, message, page_url = self.tab_manager.forward()
         detail = f"[Tab {active_tab_id}] {message}"
@@ -166,7 +156,6 @@ class BrowserEngine:
         return self._attach_full_payload(result)
 
     def reload(self) -> dict:
-        """Reload the current page in the active tab without modifying history stacks."""
         active_tab_id = self.tab_manager.active_tab_id
         success, message, page_url = self.tab_manager.reload()
         detail = f"[Tab {active_tab_id}] {message}"
@@ -188,7 +177,6 @@ class BrowserEngine:
         return self._attach_full_payload(result)
 
     def open_tab(self) -> dict:
-        """Open a new tab, make it active, log the action, and validate state."""
         success, message, new_tab_id = self.tab_manager.open_tab()
         result = self._finalize_operation(
             action_type="OPEN_TAB",
@@ -200,7 +188,6 @@ class BrowserEngine:
         return self._attach_full_payload(result)
 
     def switch_tab(self, tab_id: object) -> dict:
-        """Switch to the specified tab ID, log the action, and validate state."""
         success, message, target_id = self.tab_manager.switch_tab(tab_id)
         active_tab = self.tab_manager.tabs.get(target_id) if target_id is not None else None
         current_url = active_tab.history.current_page if active_tab else None
@@ -215,15 +202,12 @@ class BrowserEngine:
         return self._attach_full_payload(result)
 
     def get_state(self) -> dict:
-        """Return full browser state."""
         return self.tab_manager.get_state()
 
     def get_logs(self) -> list[dict]:
-        """Return all recorded action log entries."""
         return self.logger.get_logs()
 
     def get_history(self, tab_id: int | None = None) -> dict:
-        """Return complete browsing history including deleted future branches."""
         if tab_id is not None:
             entries = [dict(e) for e in self._history_entries if e["tab_id"] == tab_id]
             deleted_branches = [dict(b) for b in self._deleted_future_branches if b["tab_id"] == tab_id]
@@ -240,11 +224,9 @@ class BrowserEngine:
         }
 
     def get_latest_validation(self) -> dict:
-        """Return the most recent consistency check report."""
         return dict(self._latest_validation)
 
     def validate_now(self) -> dict:
-        """Run consistency check immediately against current browser state."""
         self._latest_validation = self.validator.validate(
             self.tab_manager,
             action_number=self.logger.count,
@@ -252,7 +234,6 @@ class BrowserEngine:
         return dict(self._latest_validation)
 
     def export_snapshot(self) -> dict:
-        """Serialize complete engine state so stateless hosts can restore it across requests."""
         tabs_payload = []
         for tid in self.tab_manager.tab_order:
             tab = self.tab_manager.tabs.get(tid)
@@ -291,7 +272,6 @@ class BrowserEngine:
 
     @classmethod
     def from_snapshot(cls, snapshot: object) -> "BrowserEngine":
-        """Reconstruct an independent BrowserEngine instance from a serialized snapshot."""
         if not isinstance(snapshot, dict):
             raise ValueError("Snapshot must be a JSON object.")
 

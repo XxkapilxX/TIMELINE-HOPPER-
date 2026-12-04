@@ -3,6 +3,7 @@
 (function () {
   const THEME_STORAGE_KEY = "bh_theme_preference";
   const THEMES = [
+    { id: "retro", label: "Retro" },
     { id: "paper", label: "Paper" },
     { id: "matcha", label: "Matcha" },
     { id: "sakura", label: "Sakura" },
@@ -11,6 +12,13 @@
     { id: "lavender", label: "Lavender" },
   ];
   const THEME_IDS = THEMES.map((t) => t.id);
+
+  const browserWindow = document.getElementById("browser-window");
+  const browserClosedBar = document.getElementById("browser-closed-bar");
+  const winCloseBtn = document.getElementById("win-close-btn");
+  const winMinimizeBtn = document.getElementById("win-minimize-btn");
+  const winFullscreenBtn = document.getElementById("win-fullscreen-btn");
+  const winReopenBtn = document.getElementById("win-reopen-btn");
 
   const tabListEl = document.getElementById("tab-list");
   const newTabBtn = document.getElementById("new-tab-btn");
@@ -55,8 +63,7 @@
 
   const SNAPSHOT_STORAGE_KEY = "bh_engine_snapshot";
   let showValidationDetails = true;
-  let activeHistoryView = "current"; // "current" or "full"
-  let historyScope = "all"; // "all" or "active"
+  let historyScope = "all";
   let currentActiveTabId = null;
   let engineSnapshot = null;
   let latestHistoryData = { entries: [], deleted_future: [], deleted_future_count: 0, total_entries: 0 };
@@ -80,9 +87,6 @@
     }
   }
 
-  // =========================================================================
-  // Theme Switcher Logic
-  // =========================================================================
   const systemColorQuery = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
 
   function getSavedThemePreference() {
@@ -93,14 +97,14 @@
       }
     } catch (_err) {}
     const attrPref = document.documentElement.getAttribute("data-theme-preference");
-    return attrPref === "auto" || THEME_IDS.includes(attrPref) ? attrPref : "paper";
+    return attrPref === "auto" || THEME_IDS.includes(attrPref) ? attrPref : "retro";
   }
 
   function resolveTheme(preference) {
     if (preference === "auto") {
-      return systemColorQuery && systemColorQuery.matches ? "charcoal" : "paper";
+      return systemColorQuery && systemColorQuery.matches ? "charcoal" : "retro";
     }
-    return THEME_IDS.includes(preference) ? preference : "paper";
+    return THEME_IDS.includes(preference) ? preference : "retro";
   }
 
   function getThemeLabel(themeId) {
@@ -214,9 +218,6 @@
     });
   }
 
-  // =========================================================================
-  // Browser History & Tab Cycle Engine UI
-  // =========================================================================
   function escapeHtml(text) {
     const div = document.createElement("div");
     div.textContent = text == null ? "" : String(text);
@@ -262,7 +263,6 @@
     `;
     toastContainer.appendChild(toast);
 
-    // Brief 1.8s visible duration + 200ms fade out
     window.setTimeout(() => {
       toast.classList.add("is-leaving");
       window.setTimeout(() => {
@@ -272,7 +272,6 @@
   }
 
   function setActiveHistorySection(view) {
-    activeHistoryView = view;
     const isCurrent = view === "current";
     tabCurrentHistoryBtn.classList.toggle("active", isCurrent);
     tabCurrentHistoryBtn.setAttribute("aria-selected", isCurrent ? "true" : "false");
@@ -574,19 +573,6 @@
     }
   }
 
-  async function refreshLogsAndHistory() {
-    const [logsResp, historyResp] = await Promise.all([
-      fetch("/api/logs"),
-      fetch("/api/history"),
-    ]);
-    const [logsData, historyData] = await Promise.all([
-      logsResp.json(),
-      historyResp.json(),
-    ]);
-    renderLogs(logsData.logs || []);
-    renderFullHistory(historyData);
-  }
-
   async function loadInitialData() {
     try {
       const stateResp = await fetch("/api/state");
@@ -656,8 +642,6 @@
       if (Array.isArray(data.logs) && data.history) {
         renderLogs(data.logs);
         renderFullHistory(data.history);
-      } else {
-        await refreshLogsAndHistory();
       }
     } catch (_err) {
       showBanner("Network error communicating with backend API.", false);
@@ -734,6 +718,41 @@
       showBanner(`Consistency check re-verified: ${data.status}`, data.passed);
     } catch (_err) {
       showBanner("Failed to run consistency check.", false);
+    }
+  });
+
+  if (winCloseBtn && browserWindow && browserClosedBar) {
+    winCloseBtn.addEventListener("click", () => {
+      browserWindow.classList.remove("is-fullscreen", "is-minimized");
+      browserWindow.classList.add("hidden");
+      browserClosedBar.classList.remove("hidden");
+    });
+  }
+
+  if (winReopenBtn && browserWindow && browserClosedBar) {
+    winReopenBtn.addEventListener("click", () => {
+      browserClosedBar.classList.add("hidden");
+      browserWindow.classList.remove("hidden", "is-minimized");
+    });
+  }
+
+  if (winMinimizeBtn && browserWindow) {
+    winMinimizeBtn.addEventListener("click", () => {
+      browserWindow.classList.remove("is-fullscreen");
+      browserWindow.classList.toggle("is-minimized");
+    });
+  }
+
+  if (winFullscreenBtn && browserWindow) {
+    winFullscreenBtn.addEventListener("click", () => {
+      browserWindow.classList.remove("is-minimized");
+      browserWindow.classList.toggle("is-fullscreen");
+    });
+  }
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && browserWindow && browserWindow.classList.contains("is-fullscreen")) {
+      browserWindow.classList.remove("is-fullscreen");
     }
   });
 

@@ -1,9 +1,6 @@
-"""Comprehensive Phase 6 scenario tests verifying all 14 requirements and frontend serving."""
-
 import pytest
 
 from app import create_app
-
 
 @pytest.fixture()
 def client():
@@ -11,7 +8,6 @@ def client():
     app.config["TESTING"] = True
     with app.test_client() as test_client:
         yield test_client
-
 
 def test_frontend_and_static_assets_served(client):
     home = client.get("/")
@@ -31,7 +27,6 @@ def test_frontend_and_static_assets_served(client):
     js = client.get("/static/app.js")
     assert js.status_code == 200
 
-
 def test_complete_phase_6_scenarios(client):
     expected_actions = 0
 
@@ -43,14 +38,12 @@ def test_complete_phase_6_scenarios(client):
         tab_ids = [t["tab_id"] for t in state["tabs"]]
         assert state["active_tab_id"] in tab_ids
 
-    # 1. Visit Google, YouTube and GitHub
     for url in ["https://google.com", "https://youtube.com", "https://github.com"]:
         r = client.post("/api/visit", json={"url": url})
         assert r.status_code == 200
         expected_actions += 1
         assert_valid_after_action(r.get_json(), expected_actions)
 
-    # 2. Press Back once and twice
     r = client.post("/api/back")
     assert r.status_code == 200
     expected_actions += 1
@@ -65,7 +58,6 @@ def test_complete_phase_6_scenarios(client):
     assert data["state"]["active_tab"]["current_page"] == "https://google.com"
     assert_valid_after_action(data, expected_actions)
 
-    # 3. Press Forward
     r = client.post("/api/forward")
     assert r.status_code == 200
     expected_actions += 1
@@ -73,7 +65,6 @@ def test_complete_phase_6_scenarios(client):
     assert data["state"]["active_tab"]["current_page"] == "https://youtube.com"
     assert_valid_after_action(data, expected_actions)
 
-    # 4 & 5. Go Back and visit Instagram; confirm old forward history is cleared
     r = client.post("/api/back")
     assert r.status_code == 200
     expected_actions += 1
@@ -91,14 +82,12 @@ def test_complete_phase_6_scenarios(client):
     assert data["state"]["active_tab"]["forward_stack"] == []
     assert_valid_after_action(data, expected_actions)
 
-    # 6 & 7. Open multiple tabs and visit different URLs in different tabs
     r = client.post("/api/tabs")
     assert r.status_code == 201
     expected_actions += 1
     assert r.get_json()["state"]["active_tab_id"] == 2
     assert_valid_after_action(r.get_json(), expected_actions)
 
-    # 9 & 10. Try Back & Forward on fresh Tab 2 when stacks are empty
     r = client.post("/api/back")
     assert r.status_code == 400
     expected_actions += 1
@@ -128,7 +117,6 @@ def test_complete_phase_6_scenarios(client):
     expected_actions += 1
     assert_valid_after_action(r.get_json(), expected_actions)
 
-    # 8. Switch between tabs and verify histories remain independent
     r = client.post("/api/tabs/switch", json={"tab_id": 1})
     assert r.status_code == 200
     expected_actions += 1
@@ -145,7 +133,6 @@ def test_complete_phase_6_scenarios(client):
     assert data["state"]["active_tab"]["back_stack"] == ["https://wikipedia.org"]
     assert_valid_after_action(data, expected_actions)
 
-    # 14. Test invalid URLs, invalid tab IDs, and invalid API requests
     r = client.post("/api/visit", json={"url": "not a url"})
     assert r.status_code == 400
     expected_actions += 1
@@ -160,7 +147,6 @@ def test_complete_phase_6_scenarios(client):
     assert r.status_code == 400
     assert r.get_json()["validation"]["status"] == "PASS"
 
-    # 11, 12, 13. Verify every action appears in log, validation passes, and active tab exists
     logs_data = client.get("/api/logs").get_json()
     assert logs_data["count"] == expected_actions
     assert [entry["action_number"] for entry in logs_data["logs"]] == list(range(1, expected_actions + 1))

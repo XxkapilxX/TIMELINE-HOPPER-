@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="paper">
+<html lang="en" data-theme="retro">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Browser History and Tab Cycle Engine</title>
   <script>
     (function () {
-      var VALID = ["paper", "matcha", "sakura", "skyline", "apricot", "lavender"];
-      var pref = "paper";
+      var VALID = ["retro", "paper", "matcha", "sakura", "skyline", "apricot", "lavender"];
+      var pref = "retro";
       try {
         var stored = localStorage.getItem("bh_theme_preference");
         if (stored === "auto" || VALID.indexOf(stored) !== -1) {
@@ -17,7 +17,7 @@
       var resolved = pref;
       if (pref === "auto") {
         var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-        resolved = prefersDark ? "charcoal" : "paper";
+        resolved = prefersDark ? "charcoal" : "retro";
       }
       document.documentElement.setAttribute("data-theme", resolved);
       document.documentElement.setAttribute("data-theme-preference", pref);
@@ -36,7 +36,8 @@
       <div class="header-right">
         <div class="theme-picker" role="region" aria-label="Theme Switcher">
           <div class="theme-swatches" id="theme-swatches" role="radiogroup" aria-label="Choose color theme (Alt+T to cycle)">
-            <button type="button" class="theme-swatch" data-theme-choice="paper" role="radio" aria-checked="false" aria-label="Paper theme" title="Paper (Alt+T to cycle)"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="retro" role="radio" aria-checked="false" aria-label="Retro theme" title="Retro (Alt+T to cycle)"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="paper" role="radio" aria-checked="false" aria-label="Paper theme" title="Paper"></button>
             <button type="button" class="theme-swatch" data-theme-choice="matcha" role="radio" aria-checked="false" aria-label="Matcha theme" title="Matcha"></button>
             <button type="button" class="theme-swatch" data-theme-choice="sakura" role="radio" aria-checked="false" aria-label="Sakura theme" title="Sakura"></button>
             <button type="button" class="theme-swatch" data-theme-choice="skyline" role="radio" aria-checked="false" aria-label="Skyline theme" title="Skyline"></button>
@@ -64,7 +65,7 @@
             >
               Random
             </button>
-            <span id="theme-active-label" class="theme-active-label" aria-live="polite">Paper</span>
+            <span id="theme-active-label" class="theme-active-label" aria-live="polite">Retro</span>
           </div>
         </div>
 
@@ -75,9 +76,18 @@
       </div>
     </header>
 
-    <!-- Simulated Browser Window -->
-    <section class="browser-window" aria-label="Simulated Browser">
-      <!-- 1. TAB BAR -->
+    <section id="browser-window" class="browser-window" aria-label="Simulated Browser">
+      <div class="browser-titlebar">
+        <span class="browser-titlebar-text">TIMELINE-HOPPER BROWSER // RETRO EDITION</span>
+        <div class="mac-controls" role="group" aria-label="Browser window controls">
+          <button id="win-minimize-btn" type="button" class="mac-btn mac-minimize" title="Minimize browser window" aria-label="Minimize browser window">&minus;</button>
+          <button id="win-fullscreen-btn" type="button" class="mac-btn mac-fullscreen" title="Toggle fullscreen browser" aria-label="Toggle fullscreen browser">+</button>
+          <button id="win-close-btn" type="button" class="mac-btn mac-close" title="Close browser window" aria-label="Close browser window">&times;</button>
+        </div>
+      </div>
+
+      <div class="browser-body">
+
       <div class="tab-bar" role="tablist" aria-label="Browser Tabs">
         <div id="tab-list" class="tab-list"></div>
         <button
@@ -91,7 +101,6 @@
         </button>
       </div>
 
-      <!-- 2. NAVIGATION BAR -->
       <div class="nav-bar">
         <div class="nav-controls">
           <button
@@ -135,22 +144,25 @@
             placeholder="Enter a URL (e.g. google.com, https://github.com)"
             autocomplete="off"
           />
-          <button id="visit-btn" type="submit" class="visit-btn">Visit</button>
+          <button type="submit" class="visit-btn">Visit</button>
         </form>
       </div>
 
-      <!-- Operation Feedback Message -->
       <div id="status-banner" class="status-banner hidden" role="status" aria-live="polite"></div>
 
-      <!-- 3. CURRENT PAGE AREA -->
       <div id="current-page-area" class="viewport">
-        <!-- Populated dynamically from backend state -->
+
+      </div>
       </div>
     </section>
 
-    <!-- DSA Inspection Sections (Stacked cleanly with Consistency Checker at the bottom) -->
+    <div id="browser-closed-bar" class="browser-closed-bar hidden">
+      <span>Browser window is closed.</span>
+      <button id="win-reopen-btn" type="button" class="secondary-btn">Reopen Browser</button>
+    </div>
+
     <main class="inspector-stack">
-      <!-- 4. HISTORY SECTION: Current Browser History Tab + Proper Full History & Deleted Future Tab -->
+
       <section class="panel" aria-labelledby="history-heading">
         <div class="panel-header">
           <div class="history-tabs" role="tablist" aria-label="History Views">
@@ -179,15 +191,13 @@
           </div>
         </div>
 
-        <!-- View A: Current Browser History (Active Tab Stacks) -->
         <div id="current-history-view">
           <h2 id="history-heading" class="sr-only">Current Browser History</h2>
           <div id="history-container" class="history-layout">
-            <!-- Populated dynamically from backend state -->
+
           </div>
         </div>
 
-        <!-- View B: Proper History Tab (Full Chronological History + Deleted Future) -->
         <div id="full-history-view" class="hidden">
           <div class="history-toolbar">
             <p class="history-hint">
@@ -206,7 +216,7 @@
                 <span id="deleted-branches-badge" class="badge badge-warn">0 branches</span>
               </div>
               <div id="deleted-future-container">
-                <!-- Populated dynamically from /api/history -->
+
               </div>
             </div>
 
@@ -216,25 +226,23 @@
                 <span id="timeline-count-badge" class="badge">0 entries</span>
               </div>
               <div id="full-history-timeline" class="timeline-container">
-                <!-- Populated dynamically from /api/history -->
+
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- 5. ACTION LOG -->
       <section class="panel" aria-labelledby="log-heading">
         <div class="panel-header">
           <h2 id="log-heading">Action Log (Newest First)</h2>
           <span id="log-count-badge" class="badge">0 actions</span>
         </div>
         <div id="log-container" class="log-container">
-          <!-- Populated dynamically from backend logs -->
+
         </div>
       </section>
 
-      <!-- 6. CONSISTENCY CHECKER (Bottom) -->
       <section class="panel" aria-labelledby="consistency-heading">
         <div class="panel-header">
           <h2 id="consistency-heading">Consistency Checker</h2>
@@ -250,13 +258,12 @@
         </div>
         <p id="validation-summary" class="validation-summary">Waiting for backend validation...</p>
         <ul id="validation-checks-list" class="checks-list">
-          <!-- Populated dynamically from backend validation -->
+
         </ul>
       </section>
     </main>
   </div>
 
-  <!-- Brief Pop-up Toast Container -->
   <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <script src="{{ url_for('static', filename='app.js') }}"></script>

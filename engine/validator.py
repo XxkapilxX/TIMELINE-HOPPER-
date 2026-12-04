@@ -1,14 +1,9 @@
-"""Consistency validation system for verifying browser state invariants."""
-
 from engine.history import TabHistory, is_valid_url
 from engine.tab_manager import Tab, TabManager
 
-
 class ConsistencyChecker:
-    """Validates browser state invariants without silently mutating broken state."""
 
     def validate(self, tab_manager: TabManager, action_number: int = 0) -> dict:
-        """Run all 6 consistency checks on the given TabManager."""
         checks = [
             self._check_unique_tab_ids(tab_manager),
             self._check_active_tab_exists(tab_manager),

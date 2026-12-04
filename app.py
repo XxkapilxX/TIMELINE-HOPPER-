@@ -1,14 +1,10 @@
-"""Flask backend API for the Browser History and Tab Cycle Engine."""
-
 import os
 
 from flask import Flask, jsonify, render_template, request
 
 from engine.browser_engine import BrowserEngine
 
-
 def create_app() -> Flask:
-    """Create and configure the Flask application with an in-memory BrowserEngine."""
     app = Flask(__name__)
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
     engine = BrowserEngine()
@@ -209,9 +205,7 @@ def create_app() -> Flask:
 
     return app
 
-
 app = create_app()
-
 
 if __name__ == "__main__":
     app.run(debug=True, host="127.0.0.1", port=5000)

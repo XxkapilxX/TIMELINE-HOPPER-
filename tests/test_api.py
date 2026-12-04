@@ -1,9 +1,6 @@
-"""API endpoint and end-to-end scenario tests for the Flask backend."""
-
 import pytest
 
 from app import create_app
-
 
 @pytest.fixture()
 def client():
@@ -11,7 +8,6 @@ def client():
     app.config["TESTING"] = True
     with app.test_client() as test_client:
         yield test_client
-
 
 def test_initial_state_and_validate_endpoints(client):
     state_resp = client.get("/api/state")
@@ -26,15 +22,12 @@ def test_initial_state_and_validate_endpoints(client):
     assert val_resp.status_code == 200
     assert val_resp.get_json()["status"] == "PASS"
 
-
 def test_navigation_endpoints_full_scenario(client):
-    # 1. Visit Google, YouTube, GitHub
     for url in ["https://google.com", "https://youtube.com", "https://github.com"]:
         resp = client.post("/api/visit", json={"url": url})
         assert resp.status_code == 200
         assert resp.get_json()["success"] is True
 
-    # 2. Press Back once and twice
     back1 = client.post("/api/back")
     assert back1.status_code == 200
     assert back1.get_json()["state"]["active_tab"]["current_page"] == "https://youtube.com"
@@ -43,20 +36,17 @@ def test_navigation_endpoints_full_scenario(client):
     assert back2.status_code == 200
     assert back2.get_json()["state"]["active_tab"]["current_page"] == "https://google.com"
 
-    # 3. Press Forward
     fwd1 = client.post("/api/forward")
     assert fwd1.status_code == 200
     assert fwd1.get_json()["state"]["active_tab"]["current_page"] == "https://youtube.com"
     assert fwd1.get_json()["state"]["active_tab"]["forward_stack"] == ["https://github.com"]
 
-    # 4 & 5. Visit Instagram after Back/Forward state -> clears old forward history
     visit_ig = client.post("/api/visit", json={"url": "https://instagram.com"})
     assert visit_ig.status_code == 200
     active = visit_ig.get_json()["state"]["active_tab"]
     assert active["current_page"] == "https://instagram.com"
     assert active["back_stack"] == ["https://google.com", "https://youtube.com"]
     assert active["forward_stack"] == []
-
 
 def test_multi_tab_workflow_via_api(client):
     client.post("/api/visit", json={"url": "https://google.com"})
@@ -74,7 +64,6 @@ def test_multi_tab_workflow_via_api(client):
     assert open_resp_3.get_json()["state"]["active_tab_id"] == 3
     client.post("/api/visit", json={"url": "https://youtube.com"})
 
-    # Switch back to Tab 1 and verify independent histories
     sw1 = client.post("/api/tabs/switch", json={"tab_id": 1})
     assert sw1.status_code == 200
     assert sw1.get_json()["state"]["active_tab"]["current_page"] == "https://google.com"
@@ -83,9 +72,7 @@ def test_multi_tab_workflow_via_api(client):
     assert sw2.status_code == 200
     assert sw2.get_json()["state"]["active_tab"]["current_page"] == "https://github.com"
 
-
 def test_empty_stacks_and_invalid_inputs_via_api(client):
-    # Empty back / forward
     resp_back = client.post("/api/back")
     assert resp_back.status_code == 400
     assert resp_back.get_json()["success"] is False
@@ -94,13 +81,11 @@ def test_empty_stacks_and_invalid_inputs_via_api(client):
     assert resp_fwd.status_code == 400
     assert resp_fwd.get_json()["success"] is False
 
-    # Invalid URLs
     for bad_payload in [{"url": ""}, {"url": "invalid url"}, {}, {"url": 123}]:
         resp = client.post("/api/visit", json=bad_payload)
         assert resp.status_code == 400
         assert resp.get_json()["success"] is False
 
-    # Invalid JSON / non-dict body
     resp_raw = client.post("/api/visit", data="not-json", content_type="application/json")
     assert resp_raw.status_code == 400
     assert resp_raw.get_json()["success"] is False
@@ -109,22 +94,18 @@ def test_empty_stacks_and_invalid_inputs_via_api(client):
     assert resp_arr.status_code == 400
     assert resp_arr.get_json()["success"] is False
 
-    # Invalid tab IDs
     for bad_tab in [999, "1", True, None, -5]:
         resp_sw = client.post("/api/tabs/switch", json={"tab_id": bad_tab})
         assert resp_sw.status_code == 400
         assert resp_sw.get_json()["success"] is False
 
-    # Unknown API route & wrong HTTP method
     assert client.get("/api/unknown").status_code == 404
     assert client.get("/api/visit").status_code == 405
 
-    # Verify logs captured actions and validation remains PASS
     logs_resp = client.get("/api/logs")
     assert logs_resp.status_code == 200
     assert logs_resp.get_json()["count"] >= 10
     assert client.get("/api/validate").get_json()["status"] == "PASS"
-
 
 def test_history_endpoint_tracks_deleted_future_branches(client):
     first_visit = client.post("/api/visit", json={"url": "https://google.com"}).get_json()
@@ -134,7 +115,6 @@ def test_history_endpoint_tracks_deleted_future_branches(client):
     client.post("/api/visit", json={"url": "https://github.com"})
     client.post("/api/back")
     client.post("/api/back")
-    # Now on google.com with forward_stack = [github.com, youtube.com]
     branch_visit = client.post("/api/visit", json={"url": "https://instagram.com"}).get_json()
     assert branch_visit["deleted_future_event"] is not None
     assert branch_visit["deleted_future_event"]["discarded_pages"] == [
@@ -157,17 +137,13 @@ def test_history_endpoint_tracks_deleted_future_branches(client):
     deleted_events = [e for e in hist_data["entries"] if e["event_type"] == "DELETED_FUTURE"]
     assert [e["url"] for e in deleted_events] == ["https://youtube.com", "https://github.com"]
 
-    # Invalid tab_id query param returns 400
     bad_hist = client.get("/api/history?tab_id=abc")
     assert bad_hist.status_code == 400
-    # Filtering by valid tab_id works
     tab2_hist = client.get("/api/history?tab_id=2")
     assert tab2_hist.status_code == 200
     assert tab2_hist.get_json()["total_entries"] == 0
 
-
 def test_reload_endpoint_preserves_stacks_and_logs(client):
-    # Reload on empty tab fails cleanly
     empty_reload = client.post("/api/reload")
     assert empty_reload.status_code == 400
     assert empty_reload.get_json()["success"] is False
@@ -192,9 +168,7 @@ def test_reload_endpoint_preserves_stacks_and_logs(client):
     assert active["forward_stack"] == ["https://github.com"]
     assert active["can_reload"] is True
 
-
 def test_stateless_serverless_snapshots_preserve_back_stack_across_instances():
-    # Each separate create_app() represents a different Vercel serverless container
     c1 = create_app().test_client()
     c2 = create_app().test_client()
     c3 = create_app().test_client()
@@ -214,7 +188,6 @@ def test_stateless_serverless_snapshots_preserve_back_stack_across_instances():
     assert r3["state"]["active_tab"]["back_stack"] == ["https://whatsapp.com", "https://instagram.com"]
     assert len(r3["logs"]) == 3
 
-    # Back, Forward, Sync, and POST /api/validate on fresh containers
     r4 = c4.post("/api/back", json={"snapshot": r3["snapshot"]}).get_json()
     assert r4["state"]["active_tab"]["current_page"] == "https://instagram.com"
     assert r4["state"]["active_tab"]["forward_stack"] == ["https://reddit.com"]
