@@ -99,3 +99,25 @@ def test_invalid_urls_rejected_without_corrupting_state():
         assert history.current_page == "https://google.com"
         assert history.back_stack == []
         assert history.forward_stack == []
+
+
+def test_reload_preserves_back_and_forward_stacks():
+    history = TabHistory()
+    ok_empty, msg_empty, page_empty = history.reload()
+    assert ok_empty is False
+    assert "No page" in msg_empty
+    assert page_empty is None
+    assert history.can_reload() is False
+
+    history.visit("https://google.com")
+    history.visit("https://youtube.com")
+    history.visit("https://github.com")
+    history.back()  # current=youtube, back=[google], forward=[github]
+
+    assert history.can_reload() is True
+    ok_reload, msg_reload, page_reload = history.reload()
+    assert ok_reload is True
+    assert page_reload == "https://youtube.com"
+    assert "Reloaded" in msg_reload
+    assert history.back_stack == ["https://google.com"]
+    assert history.forward_stack == ["https://github.com"]

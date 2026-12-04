@@ -149,6 +149,12 @@ class TabHistory:
         self.current_page = self.forward_stack.pop()
         return True, f"Moved forward to {self.current_page}.", self.current_page
 
+    def reload(self) -> tuple[bool, str, str | None]:
+        """Reload the current page in place without modifying back or forward stacks."""
+        if self.current_page is None:
+            return False, "No page is currently loaded to reload.", None
+        return True, f"Reloaded {self.current_page}.", self.current_page
+
     def can_go_back(self) -> bool:
         """Return True if there is at least one page in back_stack."""
         return len(self.back_stack) > 0
@@ -156,6 +162,10 @@ class TabHistory:
     def can_go_forward(self) -> bool:
         """Return True if there is at least one page in forward_stack."""
         return len(self.forward_stack) > 0
+
+    def can_reload(self) -> bool:
+        """Return True if a page is currently loaded in this tab."""
+        return self.current_page is not None
 
     def to_dict(self) -> dict:
         """Serialize tab history to a JSON-friendly dictionary."""
@@ -166,4 +176,5 @@ class TabHistory:
             "deleted_future": [dict(branch) for branch in self.deleted_future_branches],
             "can_go_back": self.can_go_back(),
             "can_go_forward": self.can_go_forward(),
+            "can_reload": self.can_reload(),
         }

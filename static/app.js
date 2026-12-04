@@ -19,9 +19,11 @@
   const newTabBtn = document.getElementById("new-tab-btn");
   const backBtn = document.getElementById("back-btn");
   const forwardBtn = document.getElementById("forward-btn");
+  const reloadBtn = document.getElementById("reload-btn");
   const visitForm = document.getElementById("visit-form");
   const urlInput = document.getElementById("url-input");
   const statusBanner = document.getElementById("status-banner");
+  const toastContainer = document.getElementById("toast-container");
   const currentPageArea = document.getElementById("current-page-area");
   const historyContainer = document.getElementById("history-container");
   const activeTabBadge = document.getElementById("active-tab-badge");
@@ -222,6 +224,34 @@
     statusBanner.textContent = message;
   }
 
+  function showDeletedFutureToast(eventData) {
+    if (!toastContainer || !eventData || !Array.isArray(eventData.discarded_pages) || !eventData.discarded_pages.length) {
+      return;
+    }
+    const count = eventData.discarded_pages.length;
+    const preview = eventData.discarded_pages
+      .slice(0, 2)
+      .map((url) => formatTabLabel(url))
+      .join(", ");
+    const extra = count > 2 ? ` +${count - 2} more` : "";
+
+    const toast = document.createElement("div");
+    toast.className = "toast-popup";
+    toast.innerHTML = `
+      <span class="toast-title">Future Deleted (${count} page${count === 1 ? "" : "s"})</span>
+      <span class="toast-body">Cleared: ${escapeHtml(preview + extra)}</span>
+    `;
+    toastContainer.appendChild(toast);
+
+    // Brief 1.8s visible duration + 200ms fade out
+    window.setTimeout(() => {
+      toast.classList.add("is-leaving");
+      window.setTimeout(() => {
+        if (toast.parentNode) toast.parentNode.removeChild(toast);
+      }, 210);
+    }, 1800);
+  }
+
   function setActiveHistorySection(view) {
     activeHistoryView = view;
     const isCurrent = view === "current";
@@ -265,6 +295,7 @@
 
     backBtn.disabled = !activeTab.can_go_back;
     forwardBtn.disabled = !activeTab.can_go_forward;
+    reloadBtn.disabled = !activeTab.can_reload;
     urlInput.value = activeTab.current_page || "";
     activeTabBadge.textContent = `Tab ${activeTab.tab_id}`;
 
@@ -569,6 +600,9 @@
       const data = await resp.json();
 
       showBanner(data.message, Boolean(data.success));
+      if (data.deleted_future_event) {
+        showDeletedFutureToast(data.deleted_future_event);
+      }
       if (data.state) {
         renderTabs(data.state);
         renderNavAndViewport(data.state.active_tab);
@@ -587,8 +621,9 @@
     performAction("/api/tabs/switch", { tab_id: tabId });
   }
 
-  newTabBtn.addEventListener("click", () => {
-    performAction("/api/tabs");
+  newTabBtn.addEventListener("click", async () => {
+    await performAction("/api/tabs");
+    urlInput.focus();
   });
 
   backBtn.addEventListener("click", () => {
@@ -597,6 +632,10 @@
 
   forwardBtn.addEventListener("click", () => {
     performAction("/api/forward");
+  });
+
+  reloadBtn.addEventListener("click", () => {
+    performAction("/api/reload");
   });
 
   visitForm.addEventListener("submit", (event) => {

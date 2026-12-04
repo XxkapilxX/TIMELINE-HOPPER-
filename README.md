@@ -158,6 +158,7 @@ python3 -m pytest -v
 | `POST` | `/api/visit` | Visits `{"url": "..."}` in the active tab. |
 | `POST` | `/api/back` | Navigates back in the active tab. |
 | `POST` | `/api/forward` | Navigates forward in the active tab. |
+| `POST` | `/api/reload` | Reloads the active tab's current page in place without altering stacks. |
 | `POST` | `/api/tabs` | Opens a new tab and makes it active. |
 | `POST` | `/api/tabs/switch` | Switches to `{"tab_id": <int>}`. |
 | `GET` | `/api/logs` | Returns the complete sequential action log. |

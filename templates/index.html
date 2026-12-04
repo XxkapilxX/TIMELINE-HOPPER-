@@ -117,6 +117,16 @@
           >
             Forward &rarr;
           </button>
+          <button
+            id="reload-btn"
+            type="button"
+            class="nav-btn"
+            title="Reload current page"
+            aria-label="Reload current page"
+            disabled
+          >
+            &#x21bb; Reload
+          </button>
         </div>
 
         <form id="visit-form" class="address-form" novalidate>
@@ -248,6 +258,9 @@
       </section>
     </main>
   </div>
+
+  <!-- Brief Pop-up Toast Container -->
+  <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
   <script src="{{ url_for('static', filename='app.js') }}"></script>
 </body>

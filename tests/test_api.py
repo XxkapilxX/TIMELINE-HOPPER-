@@ -127,13 +127,20 @@ def test_empty_stacks_and_invalid_inputs_via_api(client):
 
 
 def test_history_endpoint_tracks_deleted_future_branches(client):
-    client.post("/api/visit", json={"url": "https://google.com"})
+    first_visit = client.post("/api/visit", json={"url": "https://google.com"}).get_json()
+    assert first_visit["deleted_future_event"] is None
+
     client.post("/api/visit", json={"url": "https://youtube.com"})
     client.post("/api/visit", json={"url": "https://github.com"})
     client.post("/api/back")
     client.post("/api/back")
     # Now on google.com with forward_stack = [github.com, youtube.com]
-    client.post("/api/visit", json={"url": "https://instagram.com"})
+    branch_visit = client.post("/api/visit", json={"url": "https://instagram.com"}).get_json()
+    assert branch_visit["deleted_future_event"] is not None
+    assert branch_visit["deleted_future_event"]["discarded_pages"] == [
+        "https://youtube.com",
+        "https://github.com",
+    ]
 
     hist_resp = client.get("/api/history")
     assert hist_resp.status_code == 200
@@ -157,3 +164,30 @@ def test_history_endpoint_tracks_deleted_future_branches(client):
     tab2_hist = client.get("/api/history?tab_id=2")
     assert tab2_hist.status_code == 200
     assert tab2_hist.get_json()["total_entries"] == 0
+
+
+def test_reload_endpoint_preserves_stacks_and_logs(client):
+    # Reload on empty tab fails cleanly
+    empty_reload = client.post("/api/reload")
+    assert empty_reload.status_code == 400
+    assert empty_reload.get_json()["success"] is False
+
+    client.post("/api/visit", json={"url": "https://google.com"})
+    client.post("/api/visit", json={"url": "https://youtube.com"})
+    client.post("/api/visit", json={"url": "https://github.com"})
+    client.post("/api/back")
+
+    reload_resp = client.post("/api/reload")
+    assert reload_resp.status_code == 200
+    data = reload_resp.get_json()
+    assert data["success"] is True
+    assert data["action"]["action_type"] == "RELOAD"
+    assert data["validation"]["status"] == "PASS"
+
+    active = data["state"]["active_tab"]
+    assert active["tab_id"] == 1
+    assert data["state"]["tab_count"] == 1
+    assert active["current_page"] == "https://youtube.com"
+    assert active["back_stack"] == ["https://google.com"]
+    assert active["forward_stack"] == ["https://github.com"]
+    assert active["can_reload"] is True

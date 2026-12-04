@@ -79,6 +79,7 @@ class BrowserEngine:
             tab_id=active_tab_id,
         )
 
+        deleted_future_event = None
         if success and normalized_url is not None:
             action_num = result["action"]["action_number"]
             new_branches = active_tab.history.deleted_future_branches[prior_deleted_count:]
@@ -92,6 +93,7 @@ class BrowserEngine:
                     "discarded_pages": list(branch["discarded_pages"]),
                 }
                 self._deleted_future_branches.append(branch_record)
+                deleted_future_event = dict(branch_record)
                 for discarded_url in branch["discarded_pages"]:
                     self._record_history_event(
                         event_type="DELETED_FUTURE",
@@ -109,6 +111,7 @@ class BrowserEngine:
                 detail=message,
             )
 
+        result["deleted_future_event"] = deleted_future_event
         return result
 
     def back(self) -> dict:
@@ -148,6 +151,28 @@ class BrowserEngine:
         if success and page_url is not None:
             self._record_history_event(
                 event_type="FORWARD",
+                tab_id=active_tab_id,
+                url=page_url,
+                action_number=result["action"]["action_number"],
+                detail=message,
+            )
+        return result
+
+    def reload(self) -> dict:
+        """Reload the current page in the active tab without modifying history stacks."""
+        active_tab_id = self.tab_manager.active_tab_id
+        success, message, page_url = self.tab_manager.reload()
+        detail = f"[Tab {active_tab_id}] {message}"
+        result = self._finalize_operation(
+            action_type="RELOAD",
+            success=success,
+            message=detail,
+            url=page_url,
+            tab_id=active_tab_id,
+        )
+        if success and page_url is not None:
+            self._record_history_event(
+                event_type="RELOAD",
                 tab_id=active_tab_id,
                 url=page_url,
                 action_number=result["action"]["action_number"],

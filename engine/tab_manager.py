@@ -22,6 +22,7 @@ class Tab:
             "deleted_future": history_data["deleted_future"],
             "can_go_back": history_data["can_go_back"],
             "can_go_forward": history_data["can_go_forward"],
+            "can_reload": history_data["can_reload"],
         }
 
 
@@ -80,6 +81,11 @@ class TabManager:
         """Perform Forward navigation in the currently active tab."""
         active_tab = self.get_active_tab()
         return active_tab.history.forward()
+
+    def reload(self) -> tuple[bool, str, str | None]:
+        """Reload the current page in the currently active tab."""
+        active_tab = self.get_active_tab()
+        return active_tab.history.reload()
 
     def get_state(self) -> dict:
         """Return full browser state including all tabs and active tab details."""

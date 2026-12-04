@@ -60,6 +60,12 @@ def create_app() -> Flask:
         status_code = 200 if result["success"] else 400
         return jsonify(result), status_code
 
+    @app.post("/api/reload")
+    def reload_page():
+        result = engine.reload()
+        status_code = 200 if result["success"] else 400
+        return jsonify(result), status_code
+
     @app.post("/api/tabs")
     def open_tab():
         result = engine.open_tab()
