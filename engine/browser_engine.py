@@ -1,7 +1,7 @@
 """Unified BrowserEngine facade integrating TabManager, ActionLogger, and ConsistencyChecker."""
 
 from engine.logger import ActionLogger
-from engine.tab_manager import TabManager
+from engine.tab_manager import Tab, TabManager
 from engine.validator import ConsistencyChecker
 
 
@@ -62,6 +62,13 @@ class BrowserEngine:
             "state": self.tab_manager.get_state(),
         }
 
+    def _attach_full_payload(self, result: dict) -> dict:
+        """Attach logs, full history, and a serializable snapshot for stateless clients."""
+        result["logs"] = self.get_logs()
+        result["history"] = self.get_history()
+        result["snapshot"] = self.export_snapshot()
+        return result
+
     def visit(self, url: object) -> dict:
         """Visit a URL in the active tab, log the action, and validate state."""
         active_tab_id = self.tab_manager.active_tab_id
@@ -112,7 +119,7 @@ class BrowserEngine:
             )
 
         result["deleted_future_event"] = deleted_future_event
-        return result
+        return self._attach_full_payload(result)
 
     def back(self) -> dict:
         """Navigate back in the active tab, log the action, and validate state."""
@@ -134,7 +141,7 @@ class BrowserEngine:
                 action_number=result["action"]["action_number"],
                 detail=message,
             )
-        return result
+        return self._attach_full_payload(result)
 
     def forward(self) -> dict:
         """Navigate forward in the active tab, log the action, and validate state."""
@@ -156,7 +163,7 @@ class BrowserEngine:
                 action_number=result["action"]["action_number"],
                 detail=message,
             )
-        return result
+        return self._attach_full_payload(result)
 
     def reload(self) -> dict:
         """Reload the current page in the active tab without modifying history stacks."""
@@ -178,18 +185,19 @@ class BrowserEngine:
                 action_number=result["action"]["action_number"],
                 detail=message,
             )
-        return result
+        return self._attach_full_payload(result)
 
     def open_tab(self) -> dict:
         """Open a new tab, make it active, log the action, and validate state."""
         success, message, new_tab_id = self.tab_manager.open_tab()
-        return self._finalize_operation(
+        result = self._finalize_operation(
             action_type="OPEN_TAB",
             success=success,
             message=message,
             url=None,
             tab_id=new_tab_id,
         )
+        return self._attach_full_payload(result)
 
     def switch_tab(self, tab_id: object) -> dict:
         """Switch to the specified tab ID, log the action, and validate state."""
@@ -197,13 +205,14 @@ class BrowserEngine:
         active_tab = self.tab_manager.tabs.get(target_id) if target_id is not None else None
         current_url = active_tab.history.current_page if active_tab else None
         logged_tab_id = target_id if target_id is not None else (tab_id if isinstance(tab_id, int) and not isinstance(tab_id, bool) else None)
-        return self._finalize_operation(
+        result = self._finalize_operation(
             action_type="SWITCH_TAB",
             success=success,
             message=message,
             url=current_url,
             tab_id=logged_tab_id,
         )
+        return self._attach_full_payload(result)
 
     def get_state(self) -> dict:
         """Return full browser state."""
@@ -241,3 +250,131 @@ class BrowserEngine:
             action_number=self.logger.count,
         )
         return dict(self._latest_validation)
+
+    def export_snapshot(self) -> dict:
+        """Serialize complete engine state so stateless hosts can restore it across requests."""
+        tabs_payload = []
+        for tid in self.tab_manager.tab_order:
+            tab = self.tab_manager.tabs.get(tid)
+            if tab is None:
+                continue
+            tabs_payload.append({
+                "tab_id": tab.tab_id,
+                "back_stack": list(tab.history.back_stack),
+                "current_page": tab.history.current_page,
+                "forward_stack": list(tab.history.forward_stack),
+                "deleted_future": [
+                    {
+                        "from_page": b.get("from_page"),
+                        "replaced_by": b.get("replaced_by"),
+                        "discarded_pages": list(b.get("discarded_pages", [])),
+                    }
+                    for b in tab.history.deleted_future_branches
+                ],
+            })
+
+        return {
+            "active_tab_id": self.tab_manager.active_tab_id,
+            "next_tab_id": self.tab_manager._next_tab_id,
+            "tab_order": list(self.tab_manager.tab_order),
+            "tabs": tabs_payload,
+            "logs": self.get_logs(),
+            "history_entries": [dict(e) for e in self._history_entries],
+            "deleted_future_branches": [
+                {
+                    **b,
+                    "discarded_pages": list(b.get("discarded_pages", [])),
+                }
+                for b in self._deleted_future_branches
+            ],
+        }
+
+    @classmethod
+    def from_snapshot(cls, snapshot: object) -> "BrowserEngine":
+        """Reconstruct an independent BrowserEngine instance from a serialized snapshot."""
+        if not isinstance(snapshot, dict):
+            raise ValueError("Snapshot must be a JSON object.")
+
+        tabs_data = snapshot.get("tabs")
+        active_tab_id = snapshot.get("active_tab_id")
+        if not isinstance(tabs_data, list) or not tabs_data:
+            raise ValueError("Snapshot must contain a non-empty 'tabs' list.")
+        if isinstance(active_tab_id, bool) or not isinstance(active_tab_id, int):
+            raise ValueError("Snapshot 'active_tab_id' must be an integer.")
+
+        instance = cls()
+        rebuilt_tabs: dict[int, Tab] = {}
+        rebuilt_order: list[int] = []
+
+        for item in tabs_data:
+            if not isinstance(item, dict):
+                raise ValueError("Each tab entry in snapshot must be an object.")
+            tid = item.get("tab_id")
+            if isinstance(tid, bool) or not isinstance(tid, int) or tid <= 0 or tid in rebuilt_tabs:
+                raise ValueError(f"Invalid or duplicate tab_id in snapshot: {tid!r}.")
+
+            back_stack = item.get("back_stack", [])
+            forward_stack = item.get("forward_stack", [])
+            current_page = item.get("current_page")
+            deleted_future = item.get("deleted_future", [])
+
+            if not isinstance(back_stack, list) or not isinstance(forward_stack, list):
+                raise ValueError(f"Tab {tid} stacks in snapshot must be lists.")
+            if current_page is not None and not isinstance(current_page, str):
+                raise ValueError(f"Tab {tid} current_page in snapshot must be a string or None.")
+            if not isinstance(deleted_future, list):
+                raise ValueError(f"Tab {tid} deleted_future in snapshot must be a list.")
+
+            tab = Tab(tid)
+            tab.history.back_stack = [str(u) for u in back_stack]
+            tab.history.current_page = current_page
+            tab.history.forward_stack = [str(u) for u in forward_stack]
+            tab.history.deleted_future_branches = [
+                {
+                    "from_page": b.get("from_page"),
+                    "replaced_by": b.get("replaced_by"),
+                    "discarded_pages": list(b.get("discarded_pages", [])),
+                }
+                for b in deleted_future
+                if isinstance(b, dict)
+            ]
+            rebuilt_tabs[tid] = tab
+            rebuilt_order.append(tid)
+
+        if active_tab_id not in rebuilt_tabs:
+            raise ValueError("Snapshot active_tab_id does not exist in tabs.")
+
+        next_tab_id = snapshot.get("next_tab_id")
+        max_tid = max(rebuilt_tabs.keys())
+        if isinstance(next_tab_id, bool) or not isinstance(next_tab_id, int) or next_tab_id <= max_tid:
+            next_tab_id = max_tid + 1
+
+        instance.tab_manager.tabs = rebuilt_tabs
+        instance.tab_manager.tab_order = rebuilt_order
+        instance.tab_manager.active_tab_id = active_tab_id
+        instance.tab_manager._next_tab_id = next_tab_id
+
+        logs = snapshot.get("logs", [])
+        if not isinstance(logs, list):
+            raise ValueError("Snapshot logs must be a list.")
+        instance.logger._entries = [dict(entry) for entry in logs if isinstance(entry, dict)]
+
+        history_entries = snapshot.get("history_entries", [])
+        if not isinstance(history_entries, list):
+            raise ValueError("Snapshot history_entries must be a list.")
+        instance._history_entries = [dict(e) for e in history_entries if isinstance(e, dict)]
+
+        deleted_branches = snapshot.get("deleted_future_branches", [])
+        if not isinstance(deleted_branches, list):
+            raise ValueError("Snapshot deleted_future_branches must be a list.")
+        instance._deleted_future_branches = [
+            {
+                **b,
+                "discarded_pages": list(b.get("discarded_pages", [])),
+            }
+            for b in deleted_branches
+            if isinstance(b, dict)
+        ]
+
+        instance.validate_now()
+        return instance

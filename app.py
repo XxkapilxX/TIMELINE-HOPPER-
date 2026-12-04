@@ -1,5 +1,7 @@
 """Flask backend API for the Browser History and Tab Cycle Engine."""
 
+import os
+
 from flask import Flask, jsonify, render_template, request
 
 from engine.browser_engine import BrowserEngine
@@ -10,6 +12,7 @@ def create_app() -> Flask:
     app = Flask(__name__)
     app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
     engine = BrowserEngine()
+    is_serverless = bool(os.environ.get("VERCEL"))
 
     @app.after_request
     def disable_stale_cache(response):
@@ -28,6 +31,26 @@ def create_app() -> Flask:
             return None, (jsonify(error_payload), 400)
         return data, None
 
+    def _resolve_engine(data: dict | None = None) -> tuple[BrowserEngine, bool, tuple | None]:
+        if isinstance(data, dict) and data.get("snapshot") is not None:
+            try:
+                hydrated = BrowserEngine.from_snapshot(data["snapshot"])
+            except (ValueError, TypeError) as exc:
+                error_payload = {
+                    "success": False,
+                    "message": f"Invalid session snapshot: {exc}",
+                    "validation": engine.validate_now(),
+                    "state": engine.get_state(),
+                }
+                return engine, False, (jsonify(error_payload), 400)
+            return hydrated, True, None
+        return engine, False, None
+
+    def _sync_local_engine(active_engine: BrowserEngine, used_snapshot: bool) -> None:
+        nonlocal engine
+        if used_snapshot and not is_serverless:
+            engine = active_engine
+
     @app.get("/")
     def index():
         return render_template("index.html")
@@ -38,6 +61,30 @@ def create_app() -> Flask:
         return jsonify({
             **state,
             "validation": engine.get_latest_validation(),
+            "logs": engine.get_logs(),
+            "history": engine.get_history(),
+            "snapshot": engine.export_snapshot(),
+        }), 200
+
+    @app.post("/api/sync")
+    def sync_state():
+        data, err_resp = _get_json_object()
+        if err_resp is not None:
+            return err_resp
+
+        active_engine, used_snapshot, snap_err = _resolve_engine(data)
+        if snap_err is not None:
+            return snap_err
+
+        _sync_local_engine(active_engine, used_snapshot)
+        state = active_engine.get_state()
+        return jsonify({
+            "success": True,
+            "state": state,
+            "validation": active_engine.validate_now(),
+            "logs": active_engine.get_logs(),
+            "history": active_engine.get_history(),
+            "snapshot": active_engine.export_snapshot(),
         }), 200
 
     @app.post("/api/visit")
@@ -46,35 +93,65 @@ def create_app() -> Flask:
         if err_resp is not None:
             return err_resp
 
+        active_engine, used_snapshot, snap_err = _resolve_engine(data)
+        if snap_err is not None:
+            return snap_err
+
         if "url" not in data:
-            result = engine.visit("")
+            result = active_engine.visit("")
+            _sync_local_engine(active_engine, used_snapshot)
             return jsonify(result), 400
 
-        result = engine.visit(data["url"])
+        result = active_engine.visit(data["url"])
+        _sync_local_engine(active_engine, used_snapshot)
         status_code = 200 if result["success"] else 400
         return jsonify(result), status_code
 
     @app.post("/api/back")
     def go_back():
-        result = engine.back()
+        data = request.get_json(silent=True)
+        active_engine, used_snapshot, snap_err = _resolve_engine(data if isinstance(data, dict) else None)
+        if snap_err is not None:
+            return snap_err
+
+        result = active_engine.back()
+        _sync_local_engine(active_engine, used_snapshot)
         status_code = 200 if result["success"] else 400
         return jsonify(result), status_code
 
     @app.post("/api/forward")
     def go_forward():
-        result = engine.forward()
+        data = request.get_json(silent=True)
+        active_engine, used_snapshot, snap_err = _resolve_engine(data if isinstance(data, dict) else None)
+        if snap_err is not None:
+            return snap_err
+
+        result = active_engine.forward()
+        _sync_local_engine(active_engine, used_snapshot)
         status_code = 200 if result["success"] else 400
         return jsonify(result), status_code
 
     @app.post("/api/reload")
     def reload_page():
-        result = engine.reload()
+        data = request.get_json(silent=True)
+        active_engine, used_snapshot, snap_err = _resolve_engine(data if isinstance(data, dict) else None)
+        if snap_err is not None:
+            return snap_err
+
+        result = active_engine.reload()
+        _sync_local_engine(active_engine, used_snapshot)
         status_code = 200 if result["success"] else 400
         return jsonify(result), status_code
 
     @app.post("/api/tabs")
     def open_tab():
-        result = engine.open_tab()
+        data = request.get_json(silent=True)
+        active_engine, used_snapshot, snap_err = _resolve_engine(data if isinstance(data, dict) else None)
+        if snap_err is not None:
+            return snap_err
+
+        result = active_engine.open_tab()
+        _sync_local_engine(active_engine, used_snapshot)
         return jsonify(result), 201
 
     @app.post("/api/tabs/switch")
@@ -83,7 +160,12 @@ def create_app() -> Flask:
         if err_resp is not None:
             return err_resp
 
-        result = engine.switch_tab(data.get("tab_id"))
+        active_engine, used_snapshot, snap_err = _resolve_engine(data)
+        if snap_err is not None:
+            return snap_err
+
+        result = active_engine.switch_tab(data.get("tab_id"))
+        _sync_local_engine(active_engine, used_snapshot)
         status_code = 200 if result["success"] else 400
         return jsonify(result), status_code
 
@@ -103,8 +185,14 @@ def create_app() -> Flask:
             return jsonify(engine.get_history(tab_id=tab_id)), 200
         return jsonify(engine.get_history()), 200
 
-    @app.get("/api/validate")
+    @app.route("/api/validate", methods=["GET", "POST"])
     def get_validation():
+        if request.method == "POST":
+            data = request.get_json(silent=True)
+            active_engine, _used_snapshot, snap_err = _resolve_engine(data if isinstance(data, dict) else None)
+            if snap_err is not None:
+                return snap_err
+            return jsonify(active_engine.validate_now()), 200
         return jsonify(engine.validate_now()), 200
 
     @app.errorhandler(404)

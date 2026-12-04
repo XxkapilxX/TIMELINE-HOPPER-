@@ -191,3 +191,42 @@ def test_reload_endpoint_preserves_stacks_and_logs(client):
     assert active["back_stack"] == ["https://google.com"]
     assert active["forward_stack"] == ["https://github.com"]
     assert active["can_reload"] is True
+
+
+def test_stateless_serverless_snapshots_preserve_back_stack_across_instances():
+    # Each separate create_app() represents a different Vercel serverless container
+    c1 = create_app().test_client()
+    c2 = create_app().test_client()
+    c3 = create_app().test_client()
+    c4 = create_app().test_client()
+    c5 = create_app().test_client()
+
+    init_snap = c1.get("/api/state").get_json()["snapshot"]
+
+    r1 = c1.post("/api/visit", json={"url": "whatsapp.com", "snapshot": init_snap}).get_json()
+    assert r1["state"]["active_tab"]["current_page"] == "https://whatsapp.com"
+
+    r2 = c2.post("/api/visit", json={"url": "instagram.com", "snapshot": r1["snapshot"]}).get_json()
+    assert r2["state"]["active_tab"]["back_stack"] == ["https://whatsapp.com"]
+
+    r3 = c3.post("/api/visit", json={"url": "reddit.com", "snapshot": r2["snapshot"]}).get_json()
+    assert r3["state"]["active_tab"]["current_page"] == "https://reddit.com"
+    assert r3["state"]["active_tab"]["back_stack"] == ["https://whatsapp.com", "https://instagram.com"]
+    assert len(r3["logs"]) == 3
+
+    # Back, Forward, Sync, and POST /api/validate on fresh containers
+    r4 = c4.post("/api/back", json={"snapshot": r3["snapshot"]}).get_json()
+    assert r4["state"]["active_tab"]["current_page"] == "https://instagram.com"
+    assert r4["state"]["active_tab"]["forward_stack"] == ["https://reddit.com"]
+
+    r5 = c5.post("/api/validate", json={"snapshot": r4["snapshot"]}).get_json()
+    assert r5["status"] == "PASS"
+    assert r5["checked_at_action"] == 4
+
+    sync_resp = c5.post("/api/sync", json={"snapshot": r4["snapshot"]})
+    assert sync_resp.status_code == 200
+    assert sync_resp.get_json()["state"]["active_tab"]["current_page"] == "https://instagram.com"
+
+    bad_snap = c5.post("/api/visit", json={"url": "google.com", "snapshot": {"tabs": []}})
+    assert bad_snap.status_code == 400
+    assert bad_snap.get_json()["success"] is False

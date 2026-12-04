@@ -53,11 +53,32 @@
   const toggleDetailsBtn = document.getElementById("toggle-details-btn");
   const recheckBtn = document.getElementById("recheck-btn");
 
+  const SNAPSHOT_STORAGE_KEY = "bh_engine_snapshot";
   let showValidationDetails = true;
   let activeHistoryView = "current"; // "current" or "full"
   let historyScope = "all"; // "all" or "active"
   let currentActiveTabId = null;
+  let engineSnapshot = null;
   let latestHistoryData = { entries: [], deleted_future: [], deleted_future_count: 0, total_entries: 0 };
+
+  function saveSnapshot(snapshot) {
+    if (!snapshot || typeof snapshot !== "object") return;
+    engineSnapshot = snapshot;
+    try {
+      sessionStorage.setItem(SNAPSHOT_STORAGE_KEY, JSON.stringify(snapshot));
+    } catch (_err) {}
+  }
+
+  function loadSavedSnapshot() {
+    try {
+      const raw = sessionStorage.getItem(SNAPSHOT_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch (_err) {
+      return null;
+    }
+  }
 
   // =========================================================================
   // Theme Switcher Logic
@@ -568,19 +589,36 @@
 
   async function loadInitialData() {
     try {
-      const [stateResp, logsResp, validateResp, historyResp] = await Promise.all([
-        fetch("/api/state"),
-        fetch("/api/logs"),
-        fetch("/api/validate"),
-        fetch("/api/history"),
-      ]);
-      const [stateData, logsData, validateData, historyData] = await Promise.all([
-        stateResp.json(),
-        logsResp.json(),
-        validateResp.json(),
-        historyResp.json(),
-      ]);
-      renderAll(stateData, logsData.logs || [], validateData, historyData);
+      const stateResp = await fetch("/api/state");
+      let data = await stateResp.json();
+
+      const serverIsFresh =
+        (!data.logs || data.logs.length === 0) &&
+        data.tab_count === 1 &&
+        data.active_tab &&
+        !data.active_tab.current_page;
+
+      const savedSnapshot = loadSavedSnapshot();
+      if (serverIsFresh && savedSnapshot) {
+        const syncResp = await fetch("/api/sync", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ snapshot: savedSnapshot }),
+        });
+        if (syncResp.ok) {
+          const synced = await syncResp.json();
+          if (synced && synced.state) {
+            saveSnapshot(synced.snapshot);
+            renderAll(synced.state, synced.logs || [], synced.validation, synced.history);
+            return;
+          }
+        }
+      }
+
+      if (data.snapshot) {
+        saveSnapshot(data.snapshot);
+      }
+      renderAll(data, data.logs || [], data.validation, data.history);
     } catch (_err) {
       showBanner("Failed to connect to the Flask backend.", false);
     }
@@ -588,20 +626,24 @@
 
   async function performAction(endpoint, payload) {
     try {
-      const options = {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      };
-      if (payload !== undefined) {
-        options.body = JSON.stringify(payload);
+      const requestBody = Object.assign({}, payload || {});
+      if (engineSnapshot) {
+        requestBody.snapshot = engineSnapshot;
       }
 
-      const resp = await fetch(endpoint, options);
+      const resp = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(requestBody),
+      });
       const data = await resp.json();
 
       showBanner(data.message, Boolean(data.success));
       if (data.deleted_future_event) {
         showDeletedFutureToast(data.deleted_future_event);
+      }
+      if (data.snapshot) {
+        saveSnapshot(data.snapshot);
       }
       if (data.state) {
         renderTabs(data.state);
@@ -611,7 +653,12 @@
       if (data.validation) {
         renderValidation(data.validation);
       }
-      await refreshLogsAndHistory();
+      if (Array.isArray(data.logs) && data.history) {
+        renderLogs(data.logs);
+        renderFullHistory(data.history);
+      } else {
+        await refreshLogsAndHistory();
+      }
     } catch (_err) {
       showBanner("Network error communicating with backend API.", false);
     }
@@ -675,7 +722,13 @@
 
   recheckBtn.addEventListener("click", async () => {
     try {
-      const resp = await fetch("/api/validate");
+      const resp = engineSnapshot
+        ? await fetch("/api/validate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ snapshot: engineSnapshot }),
+          })
+        : await fetch("/api/validate");
       const data = await resp.json();
       renderValidation(data);
       showBanner(`Consistency check re-verified: ${data.status}`, data.passed);
