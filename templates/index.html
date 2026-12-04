@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Browser History and Tab Cycle Engine</title>
+  <script>
+    (function () {
+      var VALID = ["light", "dark", "aurora", "sunset", "ocean", "neon", "forest", "dracula", "pastel"];
+      var pref = "light";
+      try {
+        var stored = localStorage.getItem("bh_theme_preference");
+        if (stored === "auto" || VALID.indexOf(stored) !== -1) {
+          pref = stored;
+        }
+      } catch (_e) {}
+      var resolved = pref;
+      if (pref === "auto") {
+        var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+        resolved = prefersDark ? "dark" : "light";
+      }
+      document.documentElement.setAttribute("data-theme", resolved);
+      document.documentElement.setAttribute("data-theme-preference", pref);
+    })();
+  </script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="app-title-group">
+        <h1>Browser History &amp; Tab Cycle Engine</h1>
+        <p class="subtitle">DSA Simulation — Stacks, Dictionaries &amp; Consistency Validation</p>
+      </div>
+
+      <div class="header-right">
+        <div class="theme-picker" role="region" aria-label="Theme Switcher">
+          <div class="theme-swatches" id="theme-swatches" role="radiogroup" aria-label="Choose color theme (Alt+T to cycle)">
+            <button type="button" class="theme-swatch" data-theme-choice="light" role="radio" aria-checked="false" aria-label="Light theme" title="Light (Alt+T to cycle)"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="dark" role="radio" aria-checked="false" aria-label="Dark theme" title="Dark"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="aurora" role="radio" aria-checked="false" aria-label="Aurora theme" title="Aurora"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="sunset" role="radio" aria-checked="false" aria-label="Sunset theme" title="Sunset"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="ocean" role="radio" aria-checked="false" aria-label="Ocean theme" title="Ocean"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="neon" role="radio" aria-checked="false" aria-label="Neon Cyberpunk theme" title="Neon / Cyberpunk"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="forest" role="radio" aria-checked="false" aria-label="Forest theme" title="Forest"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="dracula" role="radio" aria-checked="false" aria-label="Dracula Midnight theme" title="Dracula / Midnight"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="pastel" role="radio" aria-checked="false" aria-label="Pastel theme" title="Pastel"></button>
+          </div>
+
+          <div class="theme-actions">
+            <button
+              id="theme-auto-btn"
+              type="button"
+              class="theme-control-btn"
+              aria-pressed="false"
+              aria-label="Follow system color scheme automatically"
+              title="Auto (System)"
+            >
+              Auto
+            </button>
+            <button
+              id="theme-random-btn"
+              type="button"
+              class="theme-control-btn"
+              aria-label="Switch to a random theme"
+              title="Random theme"
+            >
+              Random
+            </button>
+            <span id="theme-active-label" class="theme-active-label" aria-live="polite">Light</span>
+          </div>
+        </div>
+
+        <div id="header-consistency-pill" class="status-pill status-pass" aria-live="polite">
+          <span class="pill-label">Consistency:</span>
+          <strong id="header-validation-status">LOADING</strong>
+        </div>
+      </div>
+    </header>
+
+    <!-- Simulated Browser Window -->
+    <section class="browser-window" aria-label="Simulated Browser">
+      <!-- 1. TAB BAR -->
+      <div class="tab-bar" role="tablist" aria-label="Browser Tabs">
+        <div id="tab-list" class="tab-list"></div>
+        <button
+          id="new-tab-btn"
+          type="button"
+          class="new-tab-btn"
+          title="Open New Tab"
+          aria-label="Open New Tab"
+        >
+          +
+        </button>
+      </div>
+
+      <!-- 2. NAVIGATION BAR -->
+      <div class="nav-bar">
+        <div class="nav-controls">
+          <button
+            id="back-btn"
+            type="button"
+            class="nav-btn"
+            title="Go Back"
+            aria-label="Go Back"
+            disabled
+          >
+            &larr; Back
+          </button>
+          <button
+            id="forward-btn"
+            type="button"
+            class="nav-btn"
+            title="Go Forward"
+            aria-label="Go Forward"
+            disabled
+          >
+            Forward &rarr;
+          </button>
+        </div>
+
+        <form id="visit-form" class="address-form" novalidate>
+          <label for="url-input" class="sr-only">Enter URL</label>
+          <input
+            id="url-input"
+            type="text"
+            class="url-input"
+            placeholder="Enter a URL (e.g. google.com, https://github.com)"
+            autocomplete="off"
+          />
+          <button id="visit-btn" type="submit" class="visit-btn">Visit</button>
+        </form>
+      </div>
+
+      <!-- Operation Feedback Message -->
+      <div id="status-banner" class="status-banner hidden" role="status" aria-live="polite"></div>
+
+      <!-- 3. CURRENT PAGE AREA -->
+      <div id="current-page-area" class="viewport">
+        <!-- Populated dynamically from backend state -->
+      </div>
+    </section>
+
+    <!-- DSA Inspection Sections (Stacked cleanly with Consistency Checker at the bottom) -->
+    <main class="inspector-stack">
+      <!-- 4. HISTORY SECTION: Current Browser History Tab + Proper Full History & Deleted Future Tab -->
+      <section class="panel" aria-labelledby="history-heading">
+        <div class="panel-header">
+          <div class="history-tabs" role="tablist" aria-label="History Views">
+            <button
+              id="tab-current-history-btn"
+              type="button"
+              class="section-tab active"
+              role="tab"
+              aria-selected="true"
+            >
+              Current Browser History
+            </button>
+            <button
+              id="tab-full-history-btn"
+              type="button"
+              class="section-tab"
+              role="tab"
+              aria-selected="false"
+            >
+              History &amp; Deleted Future
+              <span id="deleted-future-count-badge" class="count-chip">0 deleted</span>
+            </button>
+          </div>
+          <div class="panel-actions">
+            <span id="active-tab-badge" class="badge">Tab -</span>
+          </div>
+        </div>
+
+        <!-- View A: Current Browser History (Active Tab Stacks) -->
+        <div id="current-history-view">
+          <h2 id="history-heading" class="sr-only">Current Browser History</h2>
+          <div id="history-container" class="history-layout">
+            <!-- Populated dynamically from backend state -->
+          </div>
+        </div>
+
+        <!-- View B: Proper History Tab (Full Chronological History + Deleted Future) -->
+        <div id="full-history-view" class="hidden">
+          <div class="history-toolbar">
+            <p class="history-hint">
+              Shows complete browsing history across sessions, including future pages cleared when branching back and visiting a new URL.
+            </p>
+            <div class="scope-toggle" role="group" aria-label="History Tab Filter">
+              <button id="scope-all-btn" type="button" class="secondary-btn active-filter">All Tabs</button>
+              <button id="scope-active-btn" type="button" class="secondary-btn">Active Tab Only</button>
+            </div>
+          </div>
+
+          <div class="full-history-grid">
+            <div class="sub-panel">
+              <div class="sub-panel-header">
+                <h3>Deleted Future Branches</h3>
+                <span id="deleted-branches-badge" class="badge badge-warn">0 branches</span>
+              </div>
+              <div id="deleted-future-container">
+                <!-- Populated dynamically from /api/history -->
+              </div>
+            </div>
+
+            <div class="sub-panel">
+              <div class="sub-panel-header">
+                <h3>Complete History Timeline (Newest First)</h3>
+                <span id="timeline-count-badge" class="badge">0 entries</span>
+              </div>
+              <div id="full-history-timeline" class="timeline-container">
+                <!-- Populated dynamically from /api/history -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. ACTION LOG -->
+      <section class="panel" aria-labelledby="log-heading">
+        <div class="panel-header">
+          <h2 id="log-heading">Action Log (Newest First)</h2>
+          <span id="log-count-badge" class="badge">0 actions</span>
+        </div>
+        <div id="log-container" class="log-container">
+          <!-- Populated dynamically from backend logs -->
+        </div>
+      </section>
+
+      <!-- 6. CONSISTENCY CHECKER (Bottom) -->
+      <section class="panel" aria-labelledby="consistency-heading">
+        <div class="panel-header">
+          <h2 id="consistency-heading">Consistency Checker</h2>
+          <div class="panel-actions">
+            <span id="validation-badge" class="status-badge status-pass">--</span>
+            <button id="toggle-details-btn" type="button" class="secondary-btn">
+              Hide Details
+            </button>
+            <button id="recheck-btn" type="button" class="secondary-btn">
+              Re-check
+            </button>
+          </div>
+        </div>
+        <p id="validation-summary" class="validation-summary">Waiting for backend validation...</p>
+        <ul id="validation-checks-list" class="checks-list">
+          <!-- Populated dynamically from backend validation -->
+        </ul>
+      </section>
+    </main>
+  </div>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
