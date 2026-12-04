@@ -8,7 +8,13 @@ from engine.browser_engine import BrowserEngine
 def create_app() -> Flask:
     """Create and configure the Flask application with an in-memory BrowserEngine."""
     app = Flask(__name__)
+    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
     engine = BrowserEngine()
+
+    @app.after_request
+    def disable_stale_cache(response):
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        return response
 
     def _get_json_object() -> tuple[dict | None, tuple | None]:
         data = request.get_json(silent=True)

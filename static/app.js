@@ -3,15 +3,12 @@
 (function () {
   const THEME_STORAGE_KEY = "bh_theme_preference";
   const THEMES = [
-    { id: "light", label: "Light" },
-    { id: "dark", label: "Dark" },
-    { id: "aurora", label: "Aurora" },
-    { id: "sunset", label: "Sunset" },
-    { id: "ocean", label: "Ocean" },
-    { id: "neon", label: "Neon" },
-    { id: "forest", label: "Forest" },
-    { id: "dracula", label: "Dracula" },
-    { id: "pastel", label: "Pastel" },
+    { id: "paper", label: "Paper" },
+    { id: "matcha", label: "Matcha" },
+    { id: "sakura", label: "Sakura" },
+    { id: "skyline", label: "Skyline" },
+    { id: "apricot", label: "Apricot" },
+    { id: "lavender", label: "Lavender" },
   ];
   const THEME_IDS = THEMES.map((t) => t.id);
 
@@ -75,17 +72,18 @@
       }
     } catch (_err) {}
     const attrPref = document.documentElement.getAttribute("data-theme-preference");
-    return attrPref === "auto" || THEME_IDS.includes(attrPref) ? attrPref : "light";
+    return attrPref === "auto" || THEME_IDS.includes(attrPref) ? attrPref : "paper";
   }
 
   function resolveTheme(preference) {
     if (preference === "auto") {
-      return systemColorQuery && systemColorQuery.matches ? "dark" : "light";
+      return systemColorQuery && systemColorQuery.matches ? "charcoal" : "paper";
     }
-    return THEME_IDS.includes(preference) ? preference : "light";
+    return THEME_IDS.includes(preference) ? preference : "paper";
   }
 
   function getThemeLabel(themeId) {
+    if (themeId === "charcoal") return "Charcoal";
     const found = THEMES.find((t) => t.id === themeId);
     return found ? found.label : themeId;
   }
@@ -295,7 +293,9 @@
 
     backBtn.disabled = !activeTab.can_go_back;
     forwardBtn.disabled = !activeTab.can_go_forward;
-    reloadBtn.disabled = !activeTab.can_reload;
+    if (reloadBtn) {
+      reloadBtn.disabled = !activeTab.can_reload;
+    }
     urlInput.value = activeTab.current_page || "";
     activeTabBadge.textContent = `Tab ${activeTab.tab_id}`;
 
@@ -634,9 +634,11 @@
     performAction("/api/forward");
   });
 
-  reloadBtn.addEventListener("click", () => {
-    performAction("/api/reload");
-  });
+  if (reloadBtn) {
+    reloadBtn.addEventListener("click", () => {
+      performAction("/api/reload");
+    });
+  }
 
   visitForm.addEventListener("submit", (event) => {
     event.preventDefault();

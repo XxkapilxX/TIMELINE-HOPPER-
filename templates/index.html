@@ -1,13 +1,13 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="paper">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Browser History and Tab Cycle Engine</title>
   <script>
     (function () {
-      var VALID = ["light", "dark", "aurora", "sunset", "ocean", "neon", "forest", "dracula", "pastel"];
-      var pref = "light";
+      var VALID = ["paper", "matcha", "sakura", "skyline", "apricot", "lavender"];
+      var pref = "paper";
       try {
         var stored = localStorage.getItem("bh_theme_preference");
         if (stored === "auto" || VALID.indexOf(stored) !== -1) {
@@ -17,7 +17,7 @@
       var resolved = pref;
       if (pref === "auto") {
         var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-        resolved = prefersDark ? "dark" : "light";
+        resolved = prefersDark ? "charcoal" : "paper";
       }
       document.documentElement.setAttribute("data-theme", resolved);
       document.documentElement.setAttribute("data-theme-preference", pref);
@@ -36,15 +36,12 @@
       <div class="header-right">
         <div class="theme-picker" role="region" aria-label="Theme Switcher">
           <div class="theme-swatches" id="theme-swatches" role="radiogroup" aria-label="Choose color theme (Alt+T to cycle)">
-            <button type="button" class="theme-swatch" data-theme-choice="light" role="radio" aria-checked="false" aria-label="Light theme" title="Light (Alt+T to cycle)"></button>
-            <button type="button" class="theme-swatch" data-theme-choice="dark" role="radio" aria-checked="false" aria-label="Dark theme" title="Dark"></button>
-            <button type="button" class="theme-swatch" data-theme-choice="aurora" role="radio" aria-checked="false" aria-label="Aurora theme" title="Aurora"></button>
-            <button type="button" class="theme-swatch" data-theme-choice="sunset" role="radio" aria-checked="false" aria-label="Sunset theme" title="Sunset"></button>
-            <button type="button" class="theme-swatch" data-theme-choice="ocean" role="radio" aria-checked="false" aria-label="Ocean theme" title="Ocean"></button>
-            <button type="button" class="theme-swatch" data-theme-choice="neon" role="radio" aria-checked="false" aria-label="Neon Cyberpunk theme" title="Neon / Cyberpunk"></button>
-            <button type="button" class="theme-swatch" data-theme-choice="forest" role="radio" aria-checked="false" aria-label="Forest theme" title="Forest"></button>
-            <button type="button" class="theme-swatch" data-theme-choice="dracula" role="radio" aria-checked="false" aria-label="Dracula Midnight theme" title="Dracula / Midnight"></button>
-            <button type="button" class="theme-swatch" data-theme-choice="pastel" role="radio" aria-checked="false" aria-label="Pastel theme" title="Pastel"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="paper" role="radio" aria-checked="false" aria-label="Paper theme" title="Paper (Alt+T to cycle)"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="matcha" role="radio" aria-checked="false" aria-label="Matcha theme" title="Matcha"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="sakura" role="radio" aria-checked="false" aria-label="Sakura theme" title="Sakura"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="skyline" role="radio" aria-checked="false" aria-label="Skyline theme" title="Skyline"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="apricot" role="radio" aria-checked="false" aria-label="Apricot theme" title="Apricot"></button>
+            <button type="button" class="theme-swatch" data-theme-choice="lavender" role="radio" aria-checked="false" aria-label="Lavender theme" title="Lavender"></button>
           </div>
 
           <div class="theme-actions">
@@ -67,7 +64,7 @@
             >
               Random
             </button>
-            <span id="theme-active-label" class="theme-active-label" aria-live="polite">Light</span>
+            <span id="theme-active-label" class="theme-active-label" aria-live="polite">Paper</span>
           </div>
         </div>
 
